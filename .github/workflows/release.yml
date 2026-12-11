@@ -1,0 +1,28 @@
+# 发布服务端：平时在内网门户点「发布」；门户不可用时 Actions → 「发布服务端」→ Run workflow。
+name: 发布服务端
+run-name: "发布服务端 · ${{ inputs.bump }}${{ inputs.emergency && ' · 紧急变更' || '' }}"
+concurrency:
+  group: ${{ github.repository }}-server-deploy
+  cancel-in-progress: false
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 版本号怎么升（修 bug → patch，新功能 → minor，不兼容 → major）
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      emergency:
+        description: 紧急变更（允许 08–23 点之外发布，24 小时内补复盘）
+        type: boolean
+        default: false
+jobs:
+  release:
+    permissions: { contents: write, checks: read, deployments: write }
+    uses: imelonkid/melon-ci/.github/workflows/server-release.yml@v2
+    with:
+      service: melon-stats
+      tag-prefix: v
+      bump: ${{ inputs.bump }}
+      emergency: ${{ inputs.emergency }}
+    secrets: inherit

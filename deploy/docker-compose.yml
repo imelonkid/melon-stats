@@ -1,0 +1,25 @@
+# 本地体验 / Docker 预览用编排
+name: melon-stats-dev
+
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        APP_VERSION: dev
+    env_file:
+      - ../.env
+    environment:
+      TZ: Asia/Shanghai
+      HOST: 0.0.0.0
+      COLLECT_PORT: "9101"
+      ADMIN_PORT: "9102"
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:9101:9101"
+      - "127.0.0.1:9102:9102"
+    volumes:
+      - ../data:/data
+    mem_limit: 256m
+    restart: unless-stopped

@@ -1,0 +1,10 @@
+# 线上状态：Actions → 「线上状态」→ Run workflow。
+name: 线上状态
+on: workflow_dispatch
+jobs:
+  status:
+    permissions: { contents: read }
+    uses: imelonkid/melon-ci/.github/workflows/server-status.yml@v2
+    with:
+      service: melon-stats
+    secrets: inherit

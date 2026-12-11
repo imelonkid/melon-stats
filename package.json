@@ -1,0 +1,25 @@
+{
+  "name": "melon-stats",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:server": "pnpm --filter @melon-stats/server dev",
+    "dev:admin": "pnpm --filter @melon-stats/admin dev",
+    "build": "pnpm --filter @melon-stats/admin build && pnpm --filter @melon-stats/server build",
+    "typecheck": "pnpm --filter @melon-stats/server typecheck && pnpm --filter @melon-stats/admin typecheck",
+    "test": "pnpm --filter @melon-stats/server test"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "better-sqlite3",
+      "esbuild"
+    ]
+  }
+}

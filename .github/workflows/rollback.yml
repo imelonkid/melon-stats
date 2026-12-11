@@ -1,0 +1,21 @@
+# 回滚服务端：平时在内网门户点「回滚」；tag 留空 = 回到上一个成功上线的版本。
+name: 回滚服务端
+run-name: "回滚服务端 → ${{ inputs.tag || '上一个成功上线的版本' }}"
+concurrency:
+  group: ${{ github.repository }}-server-deploy
+  cancel-in-progress: false
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 回到哪个版本（如 v0.1.1；留空 = 上一个成功上线的版本）
+        type: string
+        default: ""
+jobs:
+  rollback:
+    permissions: { contents: read, deployments: write }
+    uses: imelonkid/melon-ci/.github/workflows/server-rollback.yml@v2
+    with:
+      service: melon-stats
+      tag: ${{ inputs.tag }}
+    secrets: inherit

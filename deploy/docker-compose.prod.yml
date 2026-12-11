@@ -1,0 +1,39 @@
+# 生产编排：由部署入口按 tag 拉取，请勿在主机手工修改
+#   data/          持久化数据目录（SQLite WAL 库，唯一数据目录）
+#   config-center/ 可选：配置中心交付的只读运行配置目录（env.yaml）
+#   .env           主机运行凭据（如 VISITOR_SALT_SECRET），不进 git
+# 读写双端口仅绑定本机回环：
+#   127.0.0.1:9101 → 采集口（仅由网关放行边缘代理转发）
+#   127.0.0.1:9102 → 看板与查询口（仅由内网网关 + 统一认证访问）
+# 不写 logging:：日志轮转由节点基线统一接管
+name: melon-stats
+
+services:
+  app:
+    image: melon-stats:prod
+    container_name: melon-stats
+    env_file: .env
+    environment:
+      TZ: Asia/Shanghai
+      APP_ENV: prod
+      HOST: 0.0.0.0
+      COLLECT_PORT: "9101"
+      ADMIN_PORT: "9102"
+      DATA_DIR: /data
+      RUNTIME_CONFIG_FILE: /config-center/env.yaml
+      OTEL_SERVICE_NAME: melon-stats
+      OTEL_RESOURCE_ATTRIBUTES: deployment.environment=prod
+    ports:
+      - "127.0.0.1:9101:9101"
+      - "127.0.0.1:9102:9102"
+    volumes:
+      - ./data:/data
+      - ./config-center:/config-center:ro
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9102/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
