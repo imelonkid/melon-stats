@@ -1,95 +1,189 @@
+<div align="center">
+
+<img src="apps/admin/public/apple-touch-icon.png" width="68" height="68" alt="Melon Stats Logo" />
+
 # Melon Stats
 
-轻量、清爽、隐私友好的自托管静态网站埋点与统计看板。
+**Lightweight, cookie-free, self-hosted web analytics & download tracker for static websites.**
 
-专为个人博客、产品落地页（Hero Pages）和静态文档站设计：单容器 + SQLite WAL，无需外部数据库与 Redis，一屏看清所有静态站点的每日 **PV / UV** 与 **安装包下载情况**。
+Single Docker container · SQLite WAL · Dual-port isolation · `< 1.2 KB` tracker script
 
-## 核心特性
+<p>
+  <a href="README.md"><strong>English</strong></a> ·
+  <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-- **读写双端口物理隔离**：
-  - **采集端口**（默认 `9101`）：只暴露 `GET /s.js`、`POST /e`（返回 `204`）和 `GET /health`，不挂载任何管理页面或查询路由；
-  - **看板端口**（默认 `9102`）：提供可视化统计看板与 `/api/v1/*` 查询 API，建议仅在内网反向代理 + 统一认证后访问，不暴露公网。
-- **隐私友好，零 Cookie**：使用每日轮换盐对访客做单向哈希（`sha256(secret + YYYY-MM-DD + site + ip + ua)`），不种 Cookie、不落盘明文 IP，免弹窗。
-- **开箱即用的下载追踪**：采集脚本小于 1.5KB，支持同域反代（免跨域、防广告拦截）；给任意下载链接加上 `data-track="download"` 即可通过 `navigator.sendBeacon` 稳定统计直连对象存储的安装包点击。
-- **自动数据分层与零膨胀**：
-  - 原始明细（`events`）：默认保留 90 天；
-  - 小时快照（`hourly_stats`）：默认保留 30 天，支撑今日按小时趋势；
-  - 日结快照（`daily_*`）：永久保留，支撑跨月、跨年快速聚合；
-  - 内置每日定时任务自动校准昨日日结、清理超期明细并回收 SQLite 空间。
-- **极低资源占用**：单 Node.js 22 容器 + SQLite，常驻内存 ~40–80 MB，支持从 YAML 配置文件热加载站点白名单与保留策略。
+<p>
+  <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-10b981.svg" />
+  <img alt="Node.js 22" src="https://img.shields.io/badge/Node.js-22%20LTS-339933.svg" />
+  <img alt="Storage: SQLite WAL" src="https://img.shields.io/badge/Storage-SQLite%20WAL-2563eb.svg" />
+  <img alt="Cookie-Free" src="https://img.shields.io/badge/Privacy-Cookie--Free-0ea5e9.svg" />
+</p>
 
-## 快速开始
+</div>
 
-### 1. 本地开发
+---
 
-需要 Node.js >= 20（推荐 22 LTS）与 pnpm 10：
+## Why Melon Stats?
+
+Static blogs, documentation sites, and product landing pages rarely need heavy analytics stacks like ClickHouse or PostgreSQL. Yet static logs alone miss client-side installer downloads hosted on CDNs or object storage.
+
+**Melon Stats** is built to solve one problem cleanly: give you an instant, privacy-friendly overview of daily **PV / UV**, top pages, referrers, OS breakdown, and **file download clicks** across all your static sites—running in a single ~40 MB Node.js + SQLite container.
+
+## Key Features
+
+| Feature | Details |
+|---|---|
+| **Dual-Port Physical Isolation** | **Collect port (`9101`)** only serves `GET /s.js`, `POST /e` (`204`), and `GET /health` (write-only). **Admin port (`9102`)** serves the dashboard UI & `/api/v1/*` APIs and can stay strictly behind your private reverse proxy or SSO gateway. |
+| **Cookie-Free Privacy** | Computes daily unique visitors via `sha256(secret + YYYY-MM-DD + site + ip + ua)`—no cookies, no raw IP persisted, no consent banners required. |
+| **Zero-Friction Download Tracking** | Add `data-track="download"` to any link or button. Events are sent via `navigator.sendBeacon`, accurately counting CDN / S3 / OSS direct installer downloads without blocking navigation. |
+| **Automatic Data Tiering** | Raw events (`events`) auto-prune after **90 days**; hourly snapshots (`hourly_stats`) after **30 days**; daily rollups (`daily_*`) are kept **forever** with nightly reconciliation and `PRAGMA incremental_vacuum`. |
+| **Clean Real-Time Dashboard** | Vue 3 + Element Plus UI with multi-site overview, per-site drill-down, interactive SVG trend charts, dark/light theme, **built-in i18n (English & Simplified Chinese)**, and optional **3s / 10s / 30s partial auto-refresh** (updates charts & tables in place without reloading the page). |
+| **Dynamic Runtime Config** | Optionally watch a YAML config file (`RUNTIME_CONFIG_FILE`) to hot-reload site allowlists, retention windows, and log levels without restarting the container. |
+
+## Architecture
+
+```text
+  Visitor Browser
+        │  Same-origin proxy: GET /_a/s.js & POST /_a/e (ad-block resilient)
+        ▼
+  Edge Reverse Proxy (Nginx / Caddy / OpenResty)
+        │  rate limit + body <= 4 KB + X-Real-IP
+        ▼
+ ┌──────────────────────────────────────────────────────────┐
+ │  melon-stats (Single Container · SQLite WAL · ~50 MB)    │
+ │   ├─ :9101  Collect API (write-only: /s.js, /e, /health) │
+ │   └─ :9102  Admin UI & Query API (/api/v1/*, /health)    │
+ └──────────────────────────────────────────────────────────┘
+        ▲
+        │  Protected by your reverse proxy / SSO / VPN (never exposed publicly)
+  Dashboard Viewer
+```
+
+## Quick Start
+
+### Docker Compose (Recommended)
+
+```bash
+git clone https://github.com/imelonkid/melon-stats.git
+cd melon-stats
+cp .env.example .env
+# Edit .env and set a strong VISITOR_SALT_SECRET + your ALLOWED_SITES
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+- **Collect endpoint**: `http://127.0.0.1:9101` (`/s.js`, `/e`, `/health`)
+- **Dashboard & API**: `http://127.0.0.1:9102`
+
+### Local Development
+
+Requires Node.js >= 20 (22 LTS recommended) and pnpm 10:
 
 ```bash
 cp .env.example .env
 pnpm install
-pnpm dev:server
-# 新开终端启动前端开发模式（或执行 pnpm build 后直接访问 9102 端口）
-pnpm dev:admin
+pnpm dev:server   # Starts dual-port Fastify server (9101 / 9102)
+pnpm dev:admin    # Starts Vue 3 Vite dev server (proxies /api -> 9102)
 ```
 
-- 采集端口：`http://127.0.0.1:9101`（`/s.js`、`/e`、`/health`）
-- 看板端口：`http://127.0.0.1:9102`
-
-### 2. Docker 运行
+Run tests and production build:
 
 ```bash
-cp .env.example .env
-# 请在 .env 中设置 VISITOR_SALT_SECRET 与 ALLOWED_SITES
-docker compose -f deploy/docker-compose.yml up -d --build
+pnpm typecheck
+pnpm test
+pnpm build
 ```
 
-## 静态站接入方式
+## Integrating a Static Website
 
-建议在静态站的反向代理（Nginx / OpenResty / Caddy）中将同域路径 `/_a/s.js` 与 `/_a/e` 转发至采集端口 `:9101`（附带限流与 `X-Real-IP` 请求头）：
+### 1. Proxy `/_a/s.js` and `/_a/e` on Your Edge Server
+
+Serving the script and collector from the same origin avoids CORS issues and prevents ad-blockers from dropping analytics requests.
+
+**Nginx / OpenResty example:**
 
 ```nginx
+limit_req_zone $binary_remote_addr zone=stats_collect:10m rate=10r/s;
+
 location = /_a/s.js {
     proxy_pass http://127.0.0.1:9101/s.js;
     add_header Cache-Control "public, max-age=3600";
 }
 
 location = /_a/e {
+    limit_req zone=stats_collect burst=20 nodelay;
     client_max_body_size 4k;
-    proxy_pass http://127.0.0.1:9101/e;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_pass http://127.0.0.1:9101/e;
 }
 ```
 
-然后在页面 `<head>` 引入脚本：
+### 2. Add the `< 1.2 KB` Script Tag
 
 ```html
 <script defer src="/_a/s.js" data-site="example.com"></script>
 ```
 
-给安装包下载按钮添加声明式属性即可自动上报下载事件：
+> Supports multi-page static sites and SPAs (`history.pushState` / `popstate`) automatically. Localhost traffic is ignored by default unless `data-allow-local` is set.
+
+### 3. Track File / Installer Downloads
+
+Add `data-track="download"` to any `<a>` or `<button>`:
 
 ```html
 <a
-  href="https://cdn.example.com/app/MyApp-1.0.0-arm64.dmg"
+  href="https://cdn.example.com/releases/MyApp-1.0.0-arm64.dmg"
   data-track="download"
   data-track-name="MyApp-1.0.0-arm64.dmg"
   data-track-platform="macOS"
   data-track-version="v1.0.0"
 >
-  下载 macOS 版
+  Download for macOS
 </a>
 ```
 
-## 常用 API（内网看板端口 `:9102`）
+If `data-track-name` is omitted, Melon Stats automatically extracts the filename from `href`.
 
-| 接口 | 说明 |
+## Data Tiering & Retention
+
+| Layer | Tables | Default Retention | Purpose |
+|---|---|---|---|
+| **Raw Events** | `events` | 90 days | Today's near-real-time metrics, bot auditing, rollup recomputation |
+| **Hourly Snapshots** | `hourly_stats` | 30 days | Hourly trend chart for `Today` view |
+| **Daily Rollups** | `daily_site_stats`, `daily_page_stats`, `daily_download_stats`, `daily_referrer_stats`, `daily_os_stats` | Permanent | Fast 7d / 30d / multi-year aggregation with minimal disk footprint |
+
+A built-in daily maintenance job finalizes yesterday's rollups, prunes expired raw/hourly records, and runs `PRAGMA incremental_vacuum` to keep the SQLite file compact.
+
+## Configuration
+
+All environment variables are documented in [`.env.example`](.env.example):
+
+| Variable | Default | Description |
+|---|---|---|
+| `APP_ENV` | `dev` | `dev` or `prod`. In `prod`, `VISITOR_SALT_SECRET` (>= 16 chars) and `ALLOWED_SITES` are strictly enforced. |
+| `COLLECT_PORT` | `9101` | Write-only collection port (`/s.js`, `/e`, `/health`). |
+| `ADMIN_PORT` | `9102` | Dashboard UI and read-only query API port. |
+| `DATA_DIR` | `./data` | Directory where `melon-stats.db` (SQLite WAL) is stored. |
+| `VISITOR_SALT_SECRET` | — | Random secret used to derive daily visitor hashes. Rotating it does not affect historical daily rollups. |
+| `ALLOWED_SITES` | — | Comma-separated domain allowlist (e.g. `blog.example.com,app.example.com`). |
+| `RUNTIME_CONFIG_FILE` | — | Optional YAML config path watched every 15s for hot-reloading allowlist, retention days, and log level. |
+| `EVENT_RETENTION_DAYS` | `90` | Days to keep raw `events`. |
+| `HOURLY_RETENTION_DAYS` | `30` | Days to keep `hourly_stats`. |
+| `TRUSTED_USER_HEADER` | — | Optional reverse-proxy auth header (e.g. `X-Forwarded-User`). When set, `/api/v1/*` requires this header. |
+| `TRUSTED_NAME_HEADER` | — | Optional display-name header forwarded by your auth proxy. |
+| `TRUSTED_ROLE_HEADER` | — | Optional role header forwarded by your auth proxy. |
+| `LOG_LEVEL` | `info` | Structured JSON stdout log level (`debug` / `info` / `warn` / `error`). |
+
+## Admin Query API (`:9102`)
+
+| Endpoint | Description |
 |---|---|
-| `GET /health` | 健康检查，返回 `{"ok": true, "version": "..."}` |
-| `GET /api/v1/sites?range=today\|7d\|30d` | 全部站点总览、排行、趋势与全站下载/来源汇总 |
-| `GET /api/v1/sites/:site?range=today\|7d\|30d` | 单站下钻：趋势、热门页面、下载明细、来源与系统分布 |
-| `GET /api/v1/summary?days=7` | 极简多站摘要（便于外部仪表盘集成展示） |
-| `GET /api/v1/me` | 返回当前内网网关透传的访客信息与生效配置摘要 |
+| `GET /health` | Health check returning `{"ok": true, "version": "...", "db": "ok"}` |
+| `GET /api/v1/sites?range=today\|7d\|30d` | Multi-site KPIs, trend series, ranked site table, top downloads & referrers |
+| `GET /api/v1/sites/:site?range=today\|7d\|30d` | Single-site drill-down: trend, top pages, download breakdown, referrers & OS |
+| `GET /api/v1/summary?days=7` | Compact multi-site summary for embedding in external dashboards |
+| `GET /api/v1/me` | Current authenticated identity (if proxy auth is enabled) and active runtime config |
 
-## 许可证
+## License
 
 [MIT](LICENSE)

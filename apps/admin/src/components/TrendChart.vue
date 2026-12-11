@@ -136,15 +136,15 @@
         <div class="tip-title">{{ series[hoverIdx].fullLabel }}</div>
         <div class="tip-row">
           <span class="tip-label"><span class="dot" style="background: var(--ms-chart-1)" />PV</span>
-          <span class="tip-val tabular-nums">{{ formatNum(series[hoverIdx].pv) }}</span>
+          <span class="tip-val tabular-nums">{{ formatNumber(series[hoverIdx].pv) }}</span>
         </div>
         <div class="tip-row">
           <span class="tip-label"><span class="dot" style="background: var(--ms-chart-2)" />UV</span>
-          <span class="tip-val tabular-nums">{{ formatNum(series[hoverIdx].uv) }}</span>
+          <span class="tip-val tabular-nums">{{ formatNumber(series[hoverIdx].uv) }}</span>
         </div>
         <div class="tip-row">
-          <span class="tip-label"><span class="dot" style="background: var(--ms-chart-3)" />下载</span>
-          <span class="tip-val tabular-nums">{{ formatNum(series[hoverIdx].downloads) }}</span>
+          <span class="tip-label"><span class="dot" style="background: var(--ms-chart-3)" />{{ t('tooltipDownloads') }}</span>
+          <span class="tip-val tabular-nums">{{ formatNumber(series[hoverIdx].downloads) }}</span>
         </div>
       </div>
     </div>
@@ -154,6 +154,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import type { SeriesPoint } from '../api';
+import { useI18n } from '../i18n';
 
 type SeriesKey = 'pv' | 'uv' | 'downloads';
 
@@ -163,11 +164,13 @@ const props = defineProps<{
   series: SeriesPoint[];
 }>();
 
-const legendDefs: Array<{ key: SeriesKey; label: string; color: string }> = [
-  { key: 'pv', label: '浏览量 PV', color: 'var(--ms-chart-1)' },
-  { key: 'uv', label: '独立访客 UV', color: 'var(--ms-chart-2)' },
-  { key: 'downloads', label: '下载点击', color: 'var(--ms-chart-3)' }
-];
+const { t, formatNumber } = useI18n();
+
+const legendDefs = computed<Array<{ key: SeriesKey; label: string; color: string }>>(() => [
+  { key: 'pv', label: t('legendPv'), color: 'var(--ms-chart-1)' },
+  { key: 'uv', label: t('legendUv'), color: 'var(--ms-chart-2)' },
+  { key: 'downloads', label: t('legendDownloads'), color: 'var(--ms-chart-3)' }
+]);
 
 const visible = reactive<Record<SeriesKey, boolean>>({
   pv: true,
@@ -274,8 +277,6 @@ function toggleSeries(key: SeriesKey) {
   if (visible[key] && activeCount === 1) return;
   visible[key] = !visible[key];
 }
-
-const formatNum = (n: number) => n.toLocaleString('zh-CN');
 
 let ro: ResizeObserver | null = null;
 onMounted(() => {
