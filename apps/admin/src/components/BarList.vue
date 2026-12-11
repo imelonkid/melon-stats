@@ -1,5 +1,5 @@
 <template>
-  <div v-if="!items.length" class="empty-box">{{ emptyText }}</div>
+  <div v-if="!items.length" class="empty-box">{{ resolvedEmptyText }}</div>
   <div v-else class="bar-list">
     <div v-for="(item, idx) in items" :key="idx" class="bar-row">
       <div class="bar-bg" :style="{ width: `${pct(item.value)}%`, background: barColor }" />
@@ -8,7 +8,7 @@
         <div v-if="item.sub" class="bar-sub">{{ item.sub }}</div>
       </div>
       <div class="bar-right tabular-nums">
-        <strong>{{ item.value.toLocaleString('zh-CN') }}</strong>
+        <strong>{{ formatNumber(item.value) }}</strong>
         <span v-if="item.suffix" class="bar-suffix">{{ item.suffix }}</span>
       </div>
     </div>
@@ -17,6 +17,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from '../i18n';
 
 export interface BarRowItem {
   title: string;
@@ -32,10 +33,12 @@ const props = withDefaults(
     emptyText?: string;
   }>(),
   {
-    tone: 'chart-1',
-    emptyText: '当前时间范围暂无记录'
+    tone: 'chart-1'
   }
 );
+
+const { t, formatNumber } = useI18n();
+const resolvedEmptyText = computed(() => props.emptyText || t('emptyRecords'));
 
 const maxVal = computed(() => Math.max(...props.items.map((i) => i.value), 1));
 const barColor = computed(() => `color-mix(in srgb, var(--ms-${props.tone}) 15%, transparent)`);

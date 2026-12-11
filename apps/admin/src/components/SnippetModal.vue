@@ -1,25 +1,25 @@
 <template>
   <el-dialog
     :model-value="modelValue"
-    title="静态站点接入方式"
+    :title="t('snippetTitle')"
     width="560px"
     @update:model-value="$emit('update:modelValue', $event)"
   >
-    <p class="hint">经边缘反代同域挂载 <code>/_a/*</code>，无跨域、防拦截、零 Cookie。</p>
+    <p class="hint">{{ t('snippetHint', { path: '/_a/*' }) }}</p>
 
     <div class="block">
-      <div class="label">1. 在页面 &lt;head&gt; 引入采集脚本（&lt; 1.5KB）</div>
+      <div class="label">{{ t('snippetStep1') }}</div>
       <pre class="code">{{ scriptSnippet }}</pre>
     </div>
 
     <div class="block">
-      <div class="label">2. 给下载按钮添加声明式属性（自动走 sendBeacon）</div>
+      <div class="label">{{ t('snippetStep2') }}</div>
       <pre class="code">{{ downloadSnippet }}</pre>
     </div>
 
     <template #footer>
-      <el-button @click="$emit('update:modelValue', false)">关闭</el-button>
-      <el-button type="primary" @click="copyAll">复制接入代码</el-button>
+      <el-button @click="$emit('update:modelValue', false)">{{ t('snippetClose') }}</el-button>
+      <el-button type="primary" @click="copyAll">{{ t('snippetCopy') }}</el-button>
     </template>
   </el-dialog>
 </template>
@@ -27,6 +27,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { ElMessage } from 'element-plus';
+import { useI18n } from '../i18n';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -36,6 +37,8 @@ const props = defineProps<{
 defineEmits<{
   'update:modelValue': [val: boolean];
 }>();
+
+const { t } = useI18n();
 
 const targetSite = computed(() => (props.site && props.site !== 'all' ? props.site : 'example.com'));
 
@@ -49,16 +52,16 @@ const downloadSnippet = computed(
    data-track-name="App-1.0.0-arm64.dmg"
    data-track-platform="macOS"
    data-track-version="v1.0.0">
-  下载 macOS 版
+  ${t('snippetDownloadBtnText')}
 </a>`
 );
 
 async function copyAll() {
   try {
     await navigator.clipboard.writeText(`${scriptSnippet.value}\n\n${downloadSnippet.value}`);
-    ElMessage.success('已复制到剪贴板');
+    ElMessage.success(t('snippetCopyOk'));
   } catch {
-    ElMessage.warning('复制失败，请手动复制');
+    ElMessage.warning(t('snippetCopyFail'));
   }
 }
 </script>

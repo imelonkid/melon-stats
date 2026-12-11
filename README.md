@@ -38,7 +38,7 @@ Static blogs, documentation sites, and product landing pages rarely need heavy a
 | **Cookie-Free Privacy** | Computes daily unique visitors via `sha256(secret + YYYY-MM-DD + site + ip + ua)`—no cookies, no raw IP persisted, no consent banners required. |
 | **Zero-Friction Download Tracking** | Add `data-track="download"` to any link or button. Events are sent via `navigator.sendBeacon`, accurately counting CDN / S3 / OSS direct installer downloads without blocking navigation. |
 | **Automatic Data Tiering** | Raw events (`events`) auto-prune after **90 days**; hourly snapshots (`hourly_stats`) after **30 days**; daily rollups (`daily_*`) are kept **forever** with nightly reconciliation and `PRAGMA incremental_vacuum`. |
-| **Clean Real-Time Dashboard** | Vue 3 + Element Plus UI with multi-site overview, per-site drill-down, interactive SVG trend charts, dark/light theme, and optional **3s / 10s / 30s partial auto-refresh** (updates charts & tables in place without reloading the page). |
+| **Clean Real-Time Dashboard** | Vue 3 + Element Plus UI with multi-site overview, per-site drill-down, interactive SVG trend charts, dark/light theme, **built-in i18n (English & Simplified Chinese)**, and optional **3s / 10s / 30s partial auto-refresh** (updates charts & tables in place without reloading the page). |
 | **Dynamic Runtime Config** | Optionally watch a YAML config file (`RUNTIME_CONFIG_FILE`) to hot-reload site allowlists, retention windows, and log levels without restarting the container. |
 
 ## Architecture

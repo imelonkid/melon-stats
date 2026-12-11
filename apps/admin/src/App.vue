@@ -1,4 +1,5 @@
 <template>
+  <el-config-provider :locale="elLocale">
   <div class="page-shell">
     <!-- 顶部栏 -->
     <header class="topbar">
@@ -9,16 +10,43 @@
             <span class="brand-name">Melon Stats</span>
             <span class="ms-pill ms-pill-success">
               <span class="live-dot" :class="{ 'is-pulsing': autoRefreshSec > 0 }" />
-              {{ autoRefreshSec > 0 ? `实时 · ${autoRefreshSec}s` : 'Self-Hosted' }}
+              {{ autoRefreshSec > 0 ? t('pillLive', { sec: autoRefreshSec }) : t('pillSelfHosted') }}
             </span>
           </div>
-          <div class="brand-sub">轻量无 Cookie 静态站点统计</div>
+          <div class="brand-sub">{{ t('brandSub') }}</div>
         </div>
       </button>
 
       <div class="topbar-actions">
-        <el-button size="small" @click="snippetOpen = true">埋点接入</el-button>
-        <el-button size="small" @click="toggleTheme">{{ isDark ? '浅色' : '深色' }}</el-button>
+        <el-button size="small" @click="snippetOpen = true">{{ t('btnSnippet') }}</el-button>
+        <el-dropdown trigger="click" @command="onLocaleCommand">
+          <el-button size="small" class="lang-btn">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-right: 4px">
+              <circle cx="12" cy="12" r="10" />
+              <path d="M2 12h20" />
+              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+            </svg>
+            {{ currentLocaleOption.shortLabel }}
+          </el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="opt in localeOptions"
+                :key="opt.code"
+                :command="opt.code"
+                :class="{ 'is-active-locale': opt.code === locale }"
+              >
+                <span class="locale-item">
+                  <span>{{ opt.label }}</span>
+                  <span v-if="opt.code === locale" class="locale-check">✓</span>
+                </span>
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button size="small" @click="toggleTheme">
+          {{ isDark ? t('btnThemeLight') : t('btnThemeDark') }}
+        </el-button>
         <div v-if="me" class="user-badge" :title="`version: ${me.version}`">
           <span class="avatar">{{ (me.name || me.user).slice(0, 1).toUpperCase() }}</span>
           <span class="user-name">{{ me.name || me.user }}</span>
@@ -31,7 +59,7 @@
     <section class="toolbar">
       <div class="toolbar-left">
         <el-button v-if="selectedSite !== 'all'" size="small" @click="selectSite('all')">
-          ← 全部站点
+          {{ t('backAllSites') }}
         </el-button>
         <el-select
           v-model="selectedSite"
@@ -39,36 +67,36 @@
           style="width: 240px"
           @change="loadData"
         >
-          <el-option :label="`全部静态站点 (${allSiteOptions.length})`" value="all" />
+          <el-option :label="t('allSitesOption', { count: allSiteOptions.length })" value="all" />
           <el-option v-for="s in allSiteOptions" :key="s" :label="s" :value="s" />
         </el-select>
         <span class="toolbar-note">
-          {{ selectedSite === 'all' ? '全量静态站点汇总（日去重口径）' : `${selectedSite} 单站详情` }}
+          {{ selectedSite === 'all' ? t('toolbarNoteAll') : t('toolbarNoteSite', { site: selectedSite }) }}
         </span>
       </div>
 
       <div class="toolbar-right">
         <el-radio-group v-model="range" size="small" @change="loadData()">
-          <el-radio-button value="today">今日</el-radio-button>
-          <el-radio-button value="7d">近 7 天</el-radio-button>
-          <el-radio-button value="30d">近 30 天</el-radio-button>
+          <el-radio-button value="today">{{ t('rangeToday') }}</el-radio-button>
+          <el-radio-button value="7d">{{ t('range7d') }}</el-radio-button>
+          <el-radio-button value="30d">{{ t('range30d') }}</el-radio-button>
         </el-radio-group>
 
-        <div class="refresh-group" title="仅局部刷新指标、趋势图与表格，不重载页面">
+        <div class="refresh-group" :title="t('autoRefreshTitle')">
           <el-select
             v-model="autoRefreshSec"
             size="small"
-            style="width: 112px"
+            style="width: 118px"
             @change="onAutoRefreshChange"
           >
-            <el-option :value="0" label="自动刷新: 关" />
-            <el-option :value="3" label="每 3 秒刷新" />
-            <el-option :value="10" label="每 10 秒刷新" />
-            <el-option :value="30" label="每 30 秒刷新" />
+            <el-option :value="0" :label="t('autoRefreshOff')" />
+            <el-option :value="3" :label="t('autoRefreshEvery', { sec: 3 })" />
+            <el-option :value="10" :label="t('autoRefreshEvery', { sec: 10 })" />
+            <el-option :value="30" :label="t('autoRefreshEvery', { sec: 30 })" />
           </el-select>
-          <el-button size="small" :loading="loading" @click="loadData()">刷新</el-button>
+          <el-button size="small" :loading="loading" @click="loadData()">{{ t('btnRefresh') }}</el-button>
         </div>
-        <span v-if="lastUpdatedText" class="updated-at tabular-nums" :title="syncing ? '正在局部更新...' : '上次局部刷新时间'">
+        <span v-if="lastUpdatedText" class="updated-at tabular-nums" :title="syncing ? t('syncingTip') : t('lastUpdatedTip')">
           <span class="sync-dot" :class="{ 'is-active': syncing || autoRefreshSec > 0 }" />
           {{ lastUpdatedText }}
         </span>
@@ -94,7 +122,7 @@
 
     <!-- 主趋势图 -->
     <TrendChart
-      :title="selectedSite === 'all' ? '全站访问与下载趋势' : `${selectedSite} · 访问与下载趋势`"
+      :title="selectedSite === 'all' ? t('chartTitleAll') : t('chartTitleSite', { site: selectedSite })"
       :subtitle="chartSubtitle"
       :series="currentSeries"
     />
@@ -104,21 +132,21 @@
       <section class="ms-card table-card">
         <div class="table-header">
           <div>
-            <h2 class="section-title">各静态站点表现</h2>
-            <p class="section-sub">点击任意站点行，下钻查看页面路径与安装包下载明细</p>
+            <h2 class="section-title">{{ t('sitesTitle') }}</h2>
+            <p class="section-sub">{{ t('sitesSub') }}</p>
           </div>
           <div class="table-controls">
             <el-input
               v-model="searchQuery"
               size="small"
               clearable
-              placeholder="筛选域名..."
+              :placeholder="t('searchPlaceholder')"
               style="width: 180px"
             />
-            <el-select v-model="sortBy" size="small" style="width: 120px">
-              <el-option label="按 PV 排序" value="pv" />
-              <el-option label="按 UV 排序" value="uv" />
-              <el-option label="按下载排序" value="downloads" />
+            <el-select v-model="sortBy" size="small" style="width: 148px">
+              <el-option :label="t('sortByPv')" value="pv" />
+              <el-option :label="t('sortByUv')" value="uv" />
+              <el-option :label="t('sortByDownloads')" value="downloads" />
             </el-select>
           </div>
         </div>
@@ -127,17 +155,17 @@
           <table class="sites-table">
             <thead>
               <tr>
-                <th>站点域名</th>
-                <th class="num">PV</th>
-                <th class="num">UV</th>
-                <th class="num">下载</th>
-                <th class="num hide-sm">下载率</th>
-                <th class="num hide-sm">7 日走势</th>
+                <th>{{ t('colSite') }}</th>
+                <th class="num">{{ t('colPv') }}</th>
+                <th class="num">{{ t('colUv') }}</th>
+                <th class="num">{{ t('colDownloads') }}</th>
+                <th class="num hide-sm">{{ t('colDlRate') }}</th>
+                <th class="num hide-sm">{{ t('colSparkline') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-if="!filteredSites.length">
-                <td colspan="6" class="empty-cell">暂无站点数据</td>
+                <td colspan="6" class="empty-cell">{{ t('emptySites') }}</td>
               </tr>
               <tr
                 v-for="row in filteredSites"
@@ -177,15 +205,15 @@
       <section class="two-col">
         <div class="ms-card panel-card">
           <div class="panel-head">
-            <h3 class="section-title">安装包下载排行</h3>
-            <span class="panel-meta">点击埋点统计</span>
+            <h3 class="section-title">{{ t('panelTopDownloads') }}</h3>
+            <span class="panel-meta">{{ t('panelTopDownloadsMeta') }}</span>
           </div>
-          <BarList :items="globalDownloadBars" tone="chart-3" empty-text="当前时间范围暂无下载事件" />
+          <BarList :items="globalDownloadBars" tone="chart-3" :empty-text="t('emptyDownloadsAll')" />
         </div>
         <div class="ms-card panel-card">
           <div class="panel-head">
-            <h3 class="section-title">主要访问来源</h3>
-            <span class="panel-meta">按日独立访客 UV</span>
+            <h3 class="section-title">{{ t('panelTopReferrers') }}</h3>
+            <span class="panel-meta">{{ t('panelTopReferrersMeta') }}</span>
           </div>
           <BarList :items="globalReferrerBars" tone="chart-2" />
         </div>
@@ -197,38 +225,38 @@
       <section class="two-col">
         <div class="ms-card panel-card">
           <div class="panel-head">
-            <h3 class="section-title">热门页面路径</h3>
-            <span class="panel-meta">PV / UV</span>
+            <h3 class="section-title">{{ t('panelTopPages') }}</h3>
+            <span class="panel-meta">{{ t('panelTopPagesMeta') }}</span>
           </div>
           <BarList :items="detailPageBars" tone="chart-1" />
         </div>
         <div class="ms-card panel-card">
           <div class="panel-head">
-            <h3 class="section-title">下载事件明细</h3>
-            <span class="panel-meta">文件 / 平台 / 版本</span>
+            <h3 class="section-title">{{ t('panelSiteDownloads') }}</h3>
+            <span class="panel-meta">{{ t('panelSiteDownloadsMeta') }}</span>
           </div>
-          <BarList :items="detailDownloadBars" tone="chart-3" empty-text="该站点当前时间范围无下载事件" />
+          <BarList :items="detailDownloadBars" tone="chart-3" :empty-text="t('emptyDownloadsSite')" />
         </div>
       </section>
 
       <section class="two-col">
         <div class="ms-card panel-card">
           <div class="panel-head">
-            <h3 class="section-title">流量来源 Referrer</h3>
-            <span class="panel-meta">独立访客 UV</span>
+            <h3 class="section-title">{{ t('panelSiteReferrers') }}</h3>
+            <span class="panel-meta">{{ t('panelSiteReferrersMeta') }}</span>
           </div>
           <BarList :items="detailReferrerBars" tone="chart-2" />
         </div>
         <div class="ms-card panel-card">
           <div class="panel-head">
-            <h3 class="section-title">访客系统分布</h3>
-            <span class="panel-meta">基于 UA 解析</span>
+            <h3 class="section-title">{{ t('panelSiteOs') }}</h3>
+            <span class="panel-meta">{{ t('panelSiteOsMeta') }}</span>
           </div>
-          <div v-if="!detail.os.length" class="empty-cell">当前时间范围暂无记录</div>
+          <div v-if="!detail.os.length" class="empty-cell">{{ t('emptyRecords') }}</div>
           <div v-else class="os-list">
             <div v-for="(item, idx) in detail.os" :key="item.os" class="os-item">
               <div class="os-row">
-                <span class="os-name">{{ item.os }}</span>
+                <span class="os-name">{{ formatOs(item.os) }}</span>
                 <span class="tabular-nums muted">
                   <strong class="strong">{{ fmtNum(item.uv) }}</strong>
                   ({{ osPercent(item.uv) }}%)
@@ -249,13 +277,21 @@
     <!-- 页脚 -->
     <footer class="footer">
       <span>
-        明细留存 {{ me?.runtime.eventRetentionDays ?? 90 }} 天 · 小时快照 {{ me?.runtime.hourlyRetentionDays ?? 30 }} 天 · 日结永久
+        {{
+          t('footerRetention', {
+            events: me?.runtime.eventRetentionDays ?? 90,
+            hourly: me?.runtime.hourlyRetentionDays ?? 30
+          })
+        }}
       </span>
-      <span v-if="me">版本 {{ me.version }} · 配置源 {{ me.runtime.configSource }}</span>
+      <span v-if="me">
+        {{ t('footerVersion', { version: me.version, source: me.runtime.configSource }) }}
+      </span>
     </footer>
 
     <SnippetModal v-model="snippetOpen" :site="selectedSite" />
   </div>
+  </el-config-provider>
 </template>
 
 <script setup lang="ts">
@@ -264,6 +300,19 @@ import { api, type MeData, type OverviewData, type SiteDetailData, type StatsRan
 import BarList, { type BarRowItem } from './components/BarList.vue';
 import SnippetModal from './components/SnippetModal.vue';
 import TrendChart from './components/TrendChart.vue';
+import { useI18n, type Locale } from './i18n';
+
+const {
+  locale,
+  elLocale,
+  localeOptions,
+  currentLocaleOption,
+  setLocale,
+  t,
+  formatNumber,
+  formatReferrer,
+  formatOs
+} = useI18n();
 
 const AUTO_REFRESH_KEY = 'ms-auto-refresh-sec';
 
@@ -298,12 +347,16 @@ function toggleTheme() {
   localStorage.setItem('ms-theme', isDark.value ? 'dark' : 'light');
 }
 
-const fmtNum = (n: number) => n.toLocaleString('zh-CN');
+function onLocaleCommand(code: Locale) {
+  setLocale(code);
+}
+
+const fmtNum = (n: number) => formatNumber(n);
 const fmtPct = (n: number) => `${(n * 100).toFixed(1)}%`;
 
 function deltaBadge(delta: number | null): { text: string; cls: string } {
-  if (delta === null) return { text: '新增', cls: 'ms-pill-primary' };
-  if (delta === 0) return { text: '持平', cls: 'ms-pill-muted' };
+  if (delta === null) return { text: t('deltaNew'), cls: 'ms-pill-primary' };
+  if (delta === 0) return { text: t('deltaFlat'), cls: 'ms-pill-muted' };
   return {
     text: `${delta > 0 ? '+' : ''}${delta}%`,
     cls: delta > 0 ? 'ms-pill-success' : 'ms-pill-warning'
@@ -317,13 +370,17 @@ const allSiteOptions = computed(() => {
 });
 
 const rangeCompareText = computed(() =>
-  range.value === 'today' ? '较昨日' : range.value === '7d' ? '较上 7 天' : '较上 30 天'
+  range.value === 'today'
+    ? t('compareYesterday')
+    : range.value === '7d'
+      ? t('comparePrev7d')
+      : t('comparePrev30d')
 );
 
 const chartSubtitle = computed(() =>
   range.value === 'today'
-    ? '今日按小时统计（00:00 – 23:00），悬停查看各时段明细'
-    : `近 ${range.value === '7d' ? '7' : '30'} 天按日统计，点击右侧图例可开关曲线`
+    ? t('chartSubToday')
+    : t('chartSubDays', { days: range.value === '7d' ? 7 : 30 })
 );
 
 const currentSeries = computed(() =>
@@ -332,27 +389,27 @@ const currentSeries = computed(() =>
 
 const kpiCards = computed(() => {
   if (selectedSite.value === 'all' && overview.value) {
-    const t = overview.value.totals;
-    const dPv = deltaBadge(t.delta.pv);
-    const dUv = deltaBadge(t.delta.uv);
-    const dDl = deltaBadge(t.delta.downloads);
+    const tot = overview.value.totals;
+    const dPv = deltaBadge(tot.delta.pv);
+    const dUv = deltaBadge(tot.delta.uv);
+    const dDl = deltaBadge(tot.delta.downloads);
     return [
-      { label: '页面浏览量 PV', dot: 'var(--ms-chart-1)', value: fmtNum(t.pv), badgeText: dPv.text, badgeClass: dPv.cls, sub: rangeCompareText.value },
-      { label: '独立访客 UV', dot: 'var(--ms-chart-2)', value: fmtNum(t.uv), badgeText: dUv.text, badgeClass: dUv.cls, sub: '无 Cookie 日盐去重' },
-      { label: '安装包下载', dot: 'var(--ms-chart-3)', value: fmtNum(t.downloads), badgeText: dDl.text, badgeClass: dDl.cls, sub: `整体下载率 ${fmtPct(t.conversionRate)}` },
-      { label: '活跃站点', dot: '', value: `${t.activeSites} / ${t.registeredSites}`, badgeText: me.value?.ssoEnabled ? 'SSO' : '在线', badgeClass: 'ms-pill-success', sub: '已接入统计的静态站点' }
+      { label: t('kpiPv'), dot: 'var(--ms-chart-1)', value: fmtNum(tot.pv), badgeText: dPv.text, badgeClass: dPv.cls, sub: rangeCompareText.value },
+      { label: t('kpiUv'), dot: 'var(--ms-chart-2)', value: fmtNum(tot.uv), badgeText: dUv.text, badgeClass: dUv.cls, sub: t('kpiUvSub') },
+      { label: t('kpiDownloads'), dot: 'var(--ms-chart-3)', value: fmtNum(tot.downloads), badgeText: dDl.text, badgeClass: dDl.cls, sub: t('kpiDlRateAll', { rate: fmtPct(tot.conversionRate) }) },
+      { label: t('kpiActiveSites'), dot: '', value: `${tot.activeSites} / ${tot.registeredSites}`, badgeText: me.value?.ssoEnabled ? 'SSO' : t('kpiOnline'), badgeClass: 'ms-pill-success', sub: t('kpiActiveSitesSub') }
     ];
   }
   if (selectedSite.value !== 'all' && detail.value) {
-    const t = detail.value.totals;
-    const dPv = deltaBadge(t.delta.pv);
-    const dUv = deltaBadge(t.delta.uv);
-    const dDl = deltaBadge(t.delta.downloads);
+    const tot = detail.value.totals;
+    const dPv = deltaBadge(tot.delta.pv);
+    const dUv = deltaBadge(tot.delta.uv);
+    const dDl = deltaBadge(tot.delta.downloads);
     return [
-      { label: '页面浏览量 PV', dot: 'var(--ms-chart-1)', value: fmtNum(t.pv), badgeText: dPv.text, badgeClass: dPv.cls, sub: rangeCompareText.value },
-      { label: '独立访客 UV', dot: 'var(--ms-chart-2)', value: fmtNum(t.uv), badgeText: dUv.text, badgeClass: dUv.cls, sub: '无 Cookie 日盐去重' },
-      { label: '安装包下载', dot: 'var(--ms-chart-3)', value: fmtNum(t.downloads), badgeText: dDl.text, badgeClass: dDl.cls, sub: `下载转化率 ${fmtPct(t.conversionRate)}` },
-      { label: '人均浏览页数', dot: '', value: `${t.pvPerUv} 页`, badgeText: 'PV / UV', badgeClass: 'ms-pill-primary', sub: `${detail.value.site}` }
+      { label: t('kpiPv'), dot: 'var(--ms-chart-1)', value: fmtNum(tot.pv), badgeText: dPv.text, badgeClass: dPv.cls, sub: rangeCompareText.value },
+      { label: t('kpiUv'), dot: 'var(--ms-chart-2)', value: fmtNum(tot.uv), badgeText: dUv.text, badgeClass: dUv.cls, sub: t('kpiUvSub') },
+      { label: t('kpiDownloads'), dot: 'var(--ms-chart-3)', value: fmtNum(tot.downloads), badgeText: dDl.text, badgeClass: dDl.cls, sub: t('kpiDlRateSite', { rate: fmtPct(tot.conversionRate) }) },
+      { label: t('kpiPvPerUv'), dot: '', value: t('kpiPagesUnit', { val: tot.pvPerUv }), badgeText: 'PV / UV', badgeClass: 'ms-pill-primary', sub: `${detail.value.site}` }
     ];
   }
   return [];
@@ -371,13 +428,13 @@ const globalDownloadBars = computed<BarRowItem[]>(() =>
     title: d.name,
     sub: [d.site, d.platform, d.version].filter(Boolean).join(' · '),
     value: d.count,
-    suffix: '次'
+    suffix: t('downloadCountSuffix')
   }))
 );
 
 const globalReferrerBars = computed<BarRowItem[]>(() =>
   (overview.value?.topReferrers ?? []).map((r) => ({
-    title: r.host,
+    title: formatReferrer(r.host),
     value: r.uv,
     suffix: 'UV'
   }))
@@ -394,15 +451,15 @@ const detailPageBars = computed<BarRowItem[]>(() =>
 const detailDownloadBars = computed<BarRowItem[]>(() =>
   (detail.value?.downloads ?? []).map((d) => ({
     title: d.name,
-    sub: [d.platform, d.version].filter(Boolean).join(' · ') || '默认下载事件',
+    sub: [d.platform, d.version].filter(Boolean).join(' · ') || t('defaultDownloadSub'),
     value: d.count,
-    suffix: '次'
+    suffix: t('downloadCountSuffix')
   }))
 );
 
 const detailReferrerBars = computed<BarRowItem[]>(() =>
   (detail.value?.referrers ?? []).map((r) => ({
-    title: r.host,
+    title: formatReferrer(r.host),
     value: r.uv,
     suffix: 'UV'
   }))
@@ -494,7 +551,7 @@ async function loadData(opts: { silent?: boolean } = {}) {
     errorMsg.value = '';
     lastUpdatedText.value = formatClock(new Date());
   } catch (err) {
-    errorMsg.value = `加载统计数据失败：${(err as Error).message}`;
+    errorMsg.value = t('loadError', { message: (err as Error).message });
   } finally {
     inFlight = false;
     loading.value = false;
@@ -615,6 +672,17 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+.locale-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-width: 84px;
+}
+.locale-check {
+  color: var(--ms-primary);
+  font-weight: 600;
 }
 .user-badge {
   display: inline-flex;
