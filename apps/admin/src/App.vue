@@ -3,18 +3,13 @@
     <!-- 顶部栏 -->
     <header class="topbar">
       <button type="button" class="brand" @click="selectSite('all')">
-        <span class="brand-icon">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3 17l6-6 4 4 8-8" />
-            <path d="M17 7h4v4" />
-          </svg>
-        </span>
+        <img src="/favicon-64x64.png" alt="Melon Stats" class="brand-logo" width="34" height="34" />
         <div class="brand-text">
           <div class="brand-row">
             <span class="brand-name">Melon Stats</span>
             <span class="ms-pill ms-pill-success">
-              <span class="live-dot" />
-              仅内网
+              <span class="live-dot" :class="{ 'is-pulsing': autoRefreshSec > 0 }" />
+              {{ autoRefreshSec > 0 ? `实时 · ${autoRefreshSec}s` : 'Self-Hosted' }}
             </span>
           </div>
           <div class="brand-sub">轻量无 Cookie 静态站点统计</div>
@@ -53,12 +48,30 @@
       </div>
 
       <div class="toolbar-right">
-        <el-radio-group v-model="range" size="small" @change="loadData">
+        <el-radio-group v-model="range" size="small" @change="loadData()">
           <el-radio-button value="today">今日</el-radio-button>
           <el-radio-button value="7d">近 7 天</el-radio-button>
           <el-radio-button value="30d">近 30 天</el-radio-button>
         </el-radio-group>
-        <el-button size="small" :loading="loading" @click="loadData">刷新</el-button>
+
+        <div class="refresh-group" title="仅局部刷新指标、趋势图与表格，不重载页面">
+          <el-select
+            v-model="autoRefreshSec"
+            size="small"
+            style="width: 112px"
+            @change="onAutoRefreshChange"
+          >
+            <el-option :value="0" label="自动刷新: 关" />
+            <el-option :value="3" label="每 3 秒刷新" />
+            <el-option :value="10" label="每 10 秒刷新" />
+            <el-option :value="30" label="每 30 秒刷新" />
+          </el-select>
+          <el-button size="small" :loading="loading" @click="loadData()">刷新</el-button>
+        </div>
+        <span v-if="lastUpdatedText" class="updated-at tabular-nums" :title="syncing ? '正在局部更新...' : '上次局部刷新时间'">
+          <span class="sync-dot" :class="{ 'is-active': syncing || autoRefreshSec > 0 }" />
+          {{ lastUpdatedText }}
+        </span>
       </div>
     </section>
 
@@ -246,15 +259,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api, type MeData, type OverviewData, type SiteDetailData, type StatsRange } from './api';
 import BarList, { type BarRowItem } from './components/BarList.vue';
 import SnippetModal from './components/SnippetModal.vue';
 import TrendChart from './components/TrendChart.vue';
 
+const AUTO_REFRESH_KEY = 'ms-auto-refresh-sec';
+
 const selectedSite = ref<string>('all');
 const range = ref<StatsRange>('7d');
 const loading = ref(false);
+const syncing = ref(false);
+const autoRefreshSec = ref<number>(0);
+const lastUpdatedText = ref('');
 const errorMsg = ref('');
 const snippetOpen = ref(false);
 const searchQuery = ref('');
@@ -263,6 +281,9 @@ const sortBy = ref<'pv' | 'uv' | 'downloads'>('pv');
 const me = ref<MeData | null>(null);
 const overview = ref<OverviewData | null>(null);
 const detail = ref<SiteDetailData | null>(null);
+
+let refreshTimer: number | null = null;
+let inFlight = false;
 
 const isDark = ref(false);
 const osColors = ['var(--ms-chart-1)', 'var(--ms-chart-2)', 'var(--ms-chart-3)', 'var(--ms-chart-4)'];
@@ -319,7 +340,7 @@ const kpiCards = computed(() => {
       { label: '页面浏览量 PV', dot: 'var(--ms-chart-1)', value: fmtNum(t.pv), badgeText: dPv.text, badgeClass: dPv.cls, sub: rangeCompareText.value },
       { label: '独立访客 UV', dot: 'var(--ms-chart-2)', value: fmtNum(t.uv), badgeText: dUv.text, badgeClass: dUv.cls, sub: '无 Cookie 日盐去重' },
       { label: '安装包下载', dot: 'var(--ms-chart-3)', value: fmtNum(t.downloads), badgeText: dDl.text, badgeClass: dDl.cls, sub: `整体下载率 ${fmtPct(t.conversionRate)}` },
-      { label: '活跃站点', dot: '', value: `${t.activeSites} / ${t.registeredSites}`, badgeText: '仅内网', badgeClass: 'ms-pill-success', sub: '已接入统计的静态站点' }
+      { label: '活跃站点', dot: '', value: `${t.activeSites} / ${t.registeredSites}`, badgeText: me.value?.ssoEnabled ? 'SSO' : '在线', badgeClass: 'ms-pill-success', sub: '已接入统计的静态站点' }
     ];
   }
   if (selectedSite.value !== 'all' && detail.value) {
@@ -406,24 +427,78 @@ function sparkPoints(vals: number[]): string {
     .join(' ');
 }
 
+function formatClock(d: Date): string {
+  return [d.getHours(), d.getMinutes(), d.getSeconds()]
+    .map((n) => String(n).padStart(2, '0'))
+    .join(':');
+}
+
+function stopAutoRefresh() {
+  if (refreshTimer !== null) {
+    window.clearInterval(refreshTimer);
+    refreshTimer = null;
+  }
+}
+
+function startAutoRefresh() {
+  stopAutoRefresh();
+  if (autoRefreshSec.value <= 0) return;
+  refreshTimer = window.setInterval(() => {
+    if (document.hidden) return;
+    void loadData({ silent: true });
+  }, autoRefreshSec.value * 1000);
+}
+
+function onAutoRefreshChange(val: number) {
+  autoRefreshSec.value = val;
+  localStorage.setItem(AUTO_REFRESH_KEY, String(val));
+  startAutoRefresh();
+  if (val > 0) {
+    void loadData({ silent: true });
+  }
+}
+
+function handleVisibilityChange() {
+  if (!document.hidden && autoRefreshSec.value > 0) {
+    void loadData({ silent: true });
+  }
+}
+
 function selectSite(site: string) {
   selectedSite.value = site;
   void loadData();
 }
 
-async function loadData() {
-  loading.value = true;
-  errorMsg.value = '';
+async function loadData(opts: { silent?: boolean } = {}) {
+  if (opts.silent && inFlight) return;
+  inFlight = true;
+  if (opts.silent) {
+    syncing.value = true;
+  } else {
+    loading.value = true;
+  }
+  const reqSite = selectedSite.value;
+  const reqRange = range.value;
   try {
-    if (selectedSite.value === 'all') {
-      overview.value = await api.getOverview(range.value);
+    if (reqSite === 'all') {
+      const next = await api.getOverview(reqRange);
+      if (selectedSite.value === reqSite && range.value === reqRange) {
+        overview.value = next;
+      }
     } else {
-      detail.value = await api.getSiteDetail(selectedSite.value, range.value);
+      const next = await api.getSiteDetail(reqSite, reqRange);
+      if (selectedSite.value === reqSite && range.value === reqRange) {
+        detail.value = next;
+      }
     }
+    errorMsg.value = '';
+    lastUpdatedText.value = formatClock(new Date());
   } catch (err) {
     errorMsg.value = `加载统计数据失败：${(err as Error).message}`;
   } finally {
+    inFlight = false;
     loading.value = false;
+    syncing.value = false;
   }
 }
 
@@ -432,12 +507,24 @@ onMounted(async () => {
   const preferDark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyTheme(preferDark);
 
+  const savedRefresh = Number.parseInt(localStorage.getItem(AUTO_REFRESH_KEY) || '0', 10);
+  if ([0, 3, 10, 30].includes(savedRefresh)) {
+    autoRefreshSec.value = savedRefresh;
+  }
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
   try {
     me.value = await api.getMe();
   } catch {
     // ignore me error, main loadData will surface auth/network error
   }
   await loadData();
+  startAutoRefresh();
+});
+
+onBeforeUnmount(() => {
+  stopAutoRefresh();
+  document.removeEventListener('visibilitychange', handleVisibilityChange);
 });
 </script>
 
@@ -470,15 +557,11 @@ onMounted(async () => {
   text-align: left;
   cursor: pointer;
 }
-.brand-icon {
+.brand-logo {
+  display: block;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--ms-primary) 12%, transparent);
-  color: var(--ms-primary);
+  flex-shrink: 0;
 }
 .brand-row {
   display: flex;
@@ -497,6 +580,35 @@ onMounted(async () => {
   width: 6px;
   height: 6px;
   border-radius: 999px;
+  background: var(--ms-success);
+}
+.live-dot.is-pulsing {
+  animation: ms-pulse 1.8s ease-in-out infinite;
+}
+@keyframes ms-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.82); }
+}
+.refresh-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.updated-at {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--ms-muted);
+}
+.sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ms-border);
+  transition: background-color 180ms ease;
+}
+.sync-dot.is-active {
   background: var(--ms-success);
 }
 .topbar-actions {
