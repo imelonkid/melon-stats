@@ -43,22 +43,9 @@
 
 ## 架构概览
 
-```text
-  访客浏览器
-       │  同域代理：GET /_a/s.js & POST /_a/e（免跨域、防广告拦截）
-       ▼
-  边缘反向代理（Nginx / Caddy / OpenResty）
-       │  限流 + body <= 4 KB + 注入 X-Real-IP
-       ▼
- ┌──────────────────────────────────────────────────────────┐
- │  melon-stats（单容器 · SQLite WAL · ~50 MB 内存）         │
- │   ├─ :9101  采集口（只写不读：/s.js、/e、/health）        │
- │   └─ :9102  看板与查询口（/api/v1/*、/health）            │
- └──────────────────────────────────────────────────────────┘
-       ▲
-       │  经反向代理 / 认证网关 / VPN 访问（不直接暴露公网）
-  看板访问者
-```
+<p align="center">
+  <img src="docs/architecture.zh-CN.svg" alt="Melon Stats 双端口隔离架构" width="100%" />
+</p>
 
 ## 快速开始
 
