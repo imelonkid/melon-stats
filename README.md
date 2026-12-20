@@ -43,22 +43,9 @@ Static blogs, documentation sites, and product landing pages rarely need heavy a
 
 ## Architecture
 
-```text
-  Visitor Browser
-        │  Same-origin proxy: GET /_a/s.js & POST /_a/e (ad-block resilient)
-        ▼
-  Edge Reverse Proxy (Nginx / Caddy / OpenResty)
-        │  rate limit + body <= 4 KB + X-Real-IP
-        ▼
- ┌──────────────────────────────────────────────────────────┐
- │  melon-stats (Single Container · SQLite WAL · ~50 MB)    │
- │   ├─ :9101  Collect API (write-only: /s.js, /e, /health) │
- │   └─ :9102  Admin UI & Query API (/api/v1/*, /health)    │
- └──────────────────────────────────────────────────────────┘
-        ▲
-        │  Protected by your reverse proxy / SSO / VPN (never exposed publicly)
-  Dashboard Viewer
-```
+<p align="center">
+  <img src="docs/architecture.svg" alt="Melon Stats Dual-Port Architecture" width="100%" />
+</p>
 
 ## Quick Start
 
